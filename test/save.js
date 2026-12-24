@@ -1,0 +1,4 @@
+// Opens a save made by an earlier version. node test/save.js <folder of the earlier version>
+const run=require('./shot'),fs=require('fs'),d=process.argv[2];run(390,700,async p=>{const src=['rules','events','people'].map(f=>fs.readFileSync(d+'/'+f+'.js','utf8')).join('\n');
+const sv=eval('(()=>{'+src+';newGame({cmd:"quist",lv:1});S.topic="solar2";for(let i=0;i<700;i++){tick();S.ev=null;if(S.raid)auto();if(!S.topic)S.topic=Object.keys(TOPICS).find(k=>!topicBlock(k))||null}return JSON.stringify(S)})()');
+await p.evaluate(s=>{started=false;localStorage.setItem('regolith-save-1',s)},sv);await p.reload();await p.waitForTimeout(300);await p.click('[data-a=start]');console.log('save',await p.evaluate(()=>{const o=Object.keys(S.tech).join();for(let i=0;i<300;i++){tick();if(S.ev){choose(0);S.ev=null}if(S.raid)auto()}queue=[];for(const t of['lab','build','people','home'])go(t);drawBase();return S.day+' '+o}))}).then(()=>process.exit());
