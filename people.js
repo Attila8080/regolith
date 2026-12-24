@@ -1,7 +1,7 @@
 // Regolith: the people. Officers, morale, decrees, requests, breakthroughs, away trips, mysteries and commanders.
 const OFFICERS = ['Ama Sefton', 'Ivo Lindqvist', 'Rosa Teague', 'Kenji Marlow', 'Noor Vasquez', 'Tobias Akande', 'Lena Oyelaran', 'Marek Dunn', 'Priya Castell', 'Hugo Banerjee', 'Saoirse Kim', 'Dario Whitlock', 'Yara Fenn', 'Emil Osei', 'Greta Haruki'];
 const POSTS = { mining: 'Miner', build: 'Engineer', lab: 'Scientist', guard: 'Gunner' };
-const RANK = ['Cadet', 'Lieutenant', 'Captain', 'Major'], RANKXP = [0, 40, 125, 260];
+const RANK = ['Cadet', 'Lieutenant', 'Captain', 'Major', 'Colonel', 'Commodore', 'Legend'], RANKXP = [0, 30, 85, 160, 250, 355, 480];
 const TRAITS = {
   tireless: { n: 'Tireless', d: 'Adds another 15% at their post' }, teacher: { n: 'Teacher', d: 'Every other officer learns 50% faster' }, cheer: { n: 'Good company', d: 'Lifts morale by 5' },
   lucky: { n: 'Lucky', d: '15% better odds on away trips' }, tough: { n: 'Tough', d: 'Cannot be killed, only hurt' }, scrounge: { n: 'Scrounger', d: 'Comes back from every trip with extra minerals' }, swift: { n: 'Swift', d: 'Away trips take half as long' }
@@ -29,7 +29,7 @@ const COMMANDERS = {
   brandt: { n: 'Old Brandt', r: 'miner', d: 'Starts with twice the minerals and a deeper mine, but 6 less power.', need: 10, hue: '#8a3f22' },
   vey: { n: 'Vey', r: 'Martian exile', d: 'Knows how Mars fights: raids are 25% smaller. But they start 15 days sooner, and people take time to trust Vey.', need: 16, hue: '#6d5a7a' }
 };
-const LEVELS = [{ n: 'Calm', d: 'Smaller raids', raid: .7, medal: 1 }, { n: 'Standard', d: 'As intended', raid: 1, medal: 1.5 }, { n: 'Harsh', d: 'Bigger raids, lower morale', raid: 1.35, medal: 2.5 }];
+const LEVELS = [{ n: 'Calm', d: 'Smaller raids', raid: .7, medal: 1 }, { n: 'Standard', d: 'As intended', raid: 1, medal: 1.5 }, { n: 'Harsh', d: 'Bigger raids, lower morale', raid: 1.55, medal: 2.5 }];
 
 // --- Setting up, and bringing older saves up to date
 function peopleStart(o = {}) {
@@ -44,32 +44,43 @@ function useCommander() {
   if (S.cmd === 'vey') S.hope = 48;
   trimPower();
 }
-function mend() { S.plan = S.plan || []; if (S.era === undefined) S.era = era(); if (S.arms.shield === undefined) S.arms.shield = 0; if (!S.crew) { peopleStart(); S.lawDay = S.day; S.nextReq = S.day + 2; } if (S.ev && !EVENTS[S.ev.id]) S.ev = null; }
+function mend() {
+  S.plan = S.plan || []; if (S.arms.shield === undefined) S.arms.shield = 0; if (!S.crew) { peopleStart(); S.lawDay = S.day; S.nextReq = S.day + 2; } if (S.ev && !EVENTS[S.ev.id]) S.ev = null;
+  if (!S.pick) { // saves from before the deeper trees: keep what was known, and give credit for what was done
+    treesStart(); S.dug = Math.round(S.day * 8); S.flown = (S.runs || 0) * 2 + S.founded + Object.keys(S.known).length;
+    for (const f in FORKS) { const k = forkOf(f).find(o => S.tech[o]); if (k) S.pick[f] = k; }
+    if (S.mars === 'ours' || S.tech.carrier || S.ships.some(s => s.t === 'carrier')) { S.tech.conquer = 1; S.pick.mars = 'conquer'; } if (S.tech.terra || S.terra) { S.tech.heal = 1; S.pick.end = 'heal'; }
+    S.extra = 0; for (const t in TRACKS) for (let i = 0; i < reached(t); i++) { const s = TRACKS[t].steps[i]; S.prac[t].push(Array.isArray(s) ? -1 : 0); if (Array.isArray(s)) S.evq.push({ id: 'skill', t, i }); }
+    for (const k of inTree('story')) if (TOPICS[k].auto && !shutOut(k) && TOPICS[k].auto()) S.tech[k] = 1;
+    S.plan = S.plan.filter(k => TOPICS[k] && !shutOut(k)); S.era = era();
+  }
+  if (S.era === undefined) S.era = era(); dirty();
+}
 function recruit(job, xp = 0) {
-  if (S.crew.length >= 6) return null; const used = S.crew.map(c => c.name).concat(S.fallen.map(f => f.name));
+  if (S.crew.length >= 6 + (S.cmdt ? mod('crew') : 0)) return null; const used = S.crew.map(c => c.name).concat(S.fallen.map(f => f.name));
   const c = { id: S.uid++, name: pick(OFFICERS.filter(n => !used.includes(n)).concat(used.length >= OFFICERS.length ? OFFICERS : [])), job: job || pick(Object.keys(POSTS)), xp, rk: 0, tr: [], post: null, hurt: 0, away: 0, look: Math.floor(rnd(1e6)) };
   S.crew.push(c); return c;
 }
 const fname = c => c.name.split(' ')[0], fit = c => !c.away && !c.hurt;
 const at = j => S.crew.find(c => c.post === j && fit(c));
-const officerBonus = j => { const c = at(j); return c ? (.1 + .06 * c.rk) * (c.job === j ? 1.6 : 1) + (c.tr.includes('tireless') ? .15 : 0) : 0; };
+const officerBonus = j => { const c = at(j); return c ? (.1 + .06 * Math.min(3, c.rk) + .02 * Math.max(0, c.rk - 3)) * (c.job === j ? 1.6 : 1) + (c.tr.includes('tireless') ? .15 : 0) : 0; };
 function assign(c, j) { const o = S.crew.find(k => k.post === j); if (o && o !== c) o.post = c.post; c.post = c.post === j ? null : j; }
 
 // --- How fast work goes, all told
 function work(j) {
   const p = S.perks, l = S.law, hope = .76 + .004 * S.hope;
-  let m = 1 + officerBonus(j) + ({ mining: p.seam, build: p.night, lab: p.notes, guard: p.crews }[j] ? { mining: .35, build: .4, lab: .35, guard: .4 }[j] : 0);
+  let m = 1 + (j === 'guard' ? mod('guard') : 0) + officerBonus(j) + ({ mining: p.seam, build: p.night, lab: p.notes, guard: p.crews }[j] ? { mining: .35, build: .4, lab: .35, guard: .4 }[j] : 0);
   if (l.long && (j === 'mining' || j === 'build')) m += .2; if (l.study && j === 'lab') m += .25; if (l.rest) m -= .06; if (S.cmd === 'quist' && j === 'build') m += .15;
   return m * (j === 'guard' ? 1 : hope);
 }
-const speedUp = () => 1 + (S.tech.ion ? .25 : 0) + .3 * have('driver') + (S.perks.light ? .25 : 0) + (S.cmd === 'rowe' ? .15 : 0);
-const price = c => { const m = (S.perks.spare ? .8 : 1) * (S.tech.smelter ? .9 : 1) * (have('foundry') ? .85 : 1); return m < 1 ? Object.fromEntries(Object.entries(c).map(([e, v]) => [e, Math.ceil(v * m)])) : c; };
+const speedUp = () => 1 + (S.tech.ion ? .25 : 0) + .3 * have('driver') + (S.perks.light ? .25 : 0) + (S.cmd === 'rowe' ? .15 : 0) + mod('speed');
+const price = c => { const m = (S.perks.spare ? .8 : 1) * (S.tech.smelter ? .9 : 1) * (have('foundry') ? .85 : 1) * (1 - mod('price')); return m < 1 ? Object.fromEntries(Object.entries(c).map(([e, v]) => [e, Math.ceil(v * m)])) : c; };
 
 // --- Morale
 const cheer = v => { S.hope = clamp(S.hope + v, S.law.order ? 30 : 0, S.law.order ? 60 : 100); };
 function hopeAim() {
   const l = S.law, crowd = S.pop > popCap() ? 8 : 0;
-  return 48 + (l.meals ? 6 : 0) + (l.rest ? 8 : 0) + (l.council ? 10 : 0) - (l.long ? 6 : 0) - (l.cool ? 6 : 0) + (S.perks.bread ? 10 : 0) + (S.tech.hydro ? 3 : 0) + 8 * have('garden') + 5 * S.crew.filter(c => c.tr.includes('cheer')).length + (S.cmd === 'adeyo' ? 6 : 0) - (S.lv === 2 ? 6 : 0) - crowd + S.green * 20 + Math.min(6, 1.5 * S.founded) - (S.war && S.last !== 2 ? 4 : 0);
+  return 48 + (l.meals ? 6 : 0) + (l.rest ? 8 : 0) + (l.council ? 10 : 0) - (l.long ? 6 : 0) - (l.cool ? 6 : 0) + (S.perks.bread ? 10 : 0) + (S.tech.hydro ? 3 : 0) + 8 * have('garden') + mod('hope') + 5 * S.crew.filter(c => c.tr.includes('cheer')).length + (S.cmd === 'adeyo' ? 6 : 0) - (S.lv === 2 ? 6 : 0) - crowd - Math.min(14, Math.max(0, S.pop - 150) / 25) + S.green * 20 + Math.min(6, 1.5 * S.founded) - (S.war && S.last !== 2 ? 4 : 0);
 }
 const hopeWord = () => S.hope > 80 ? 'Hopeful' : S.hope > 60 ? 'Steady' : S.hope > 40 ? 'Uneasy' : S.hope > 20 ? 'Bitter' : 'Close to revolt';
 function sign(k) { if (lawBlock(k)) return; S.law[k] = 1; S.lawDay = S.day + 28; cheer(DECREES[k].l ? 6 : -6); news(`You signed a decree: ${DECREES[k].n.toLowerCase()}.`); }
@@ -82,7 +93,7 @@ function lawBlock(k) {
 // --- Requests: short goals with a reward. Three of them earn a breakthrough.
 const REQS = {
   stock: { make: () => { const e = pick(['Fe', 'Al', 'Ti', 'Si', 'H'].concat(S.known.belt ? ['Cu', 'C'] : [])), n = Math.ceil((S.stock[e] + rnd(35, 70)) / 10) * 10; return n < store() ? { e, n } : null; }, t: r => `Stock up to ${r.n} ${EL[r.e].toLowerCase()}`, now: r => [S.stock[r.e], r.n] },
-  study: { make: () => ({ n: Object.keys(S.tech).length + 2 }), t: () => 'Finish two pieces of research', now: r => [2 - (r.n - Object.keys(S.tech).length), 2] },
+  study: { make: () => ({ n: techs() + 2 }), t: () => 'Finish two pieces of research', now: r => [2 - (r.n - techs()), 2] },
   build: { when: () => Object.keys(S.tech).some(k => ITEMS[k]), make: () => ({ n: 3, from: S.made || 0 }), t: () => 'Build three things in the workshop', now: r => [(S.made || 0) - r.from, r.n] },
   look: { when: () => S.tech.probe && Object.keys(S.known).length < 14, make: () => ({ n: Object.keys(S.known).length + 1 }), t: () => 'Explore a new world', now: r => [Object.keys(S.known).length - r.n + 1, 1] },
   trip: { when: () => Object.keys(S.sites).length || S.trips.length, make: () => ({ from: S.tripped || 0 }), t: () => 'Send an officer to a strange site', now: r => [(S.tripped || 0) - r.from, 1] },
@@ -97,11 +108,11 @@ function newRequest() {
   const l = Object.keys(REQS).filter(k => !S.req.some(r => r.k === k) && k !== S.lastReq && (!REQS[k].when || REQS[k].when())).sort(() => Math.random() - .5);
   for (const k of l) { const m = REQS[k].make(); if (!m) continue; const pay = pick(['mix', 'mix', 'lab', 'metal']); S.req.push({ ...m, k, pay, end: S.day + (REQS[k].days || 45) }); S.lastReq = k; return; }
 }
-const payMul = () => 1 + (S.perks.word ? .5 : 0) + (S.law.council ? .25 : 0);
+const payMul = () => 1 + (S.perks.word ? .5 : 0) + (S.law.council ? .25 : 0) + mod('pay');
 const payText = r => { const m = payMul(); return { mix: `${Math.round(20 * m)} each of copper and carbon`, lab: `${Math.round(45 * m)} research`, metal: `${Math.round(40 * m)} each of titanium and aluminium` }[r.pay]; };
 function stepRequests() {
   for (const r of [...S.req]) { const [a, b] = REQS[r.k].now(r);
-    if (a >= b) { S.req = S.req.filter(o => o !== r); const m = payMul(); if (r.pay === 'mix') { gain('Cu', 20 * m); gain('C', 20 * m); } else if (r.pay === 'metal') { gain('Ti', 40 * m); gain('Al', 40 * m); } else S.bank = (S.bank || 0) + 45 * m; S.done++; cheer(3); const txt = REQS[r.k].t(r), left = 3 - S.done % 3; news(`Done: ${txt.toLowerCase()}. You get ${payText(r)}.${left < 3 ? ` ${left} more for a breakthrough.` : ''}`, 1, 'good'); fx.on('built'); if (left === 3) offerPerk(); }
+    if (a >= b) { S.req = S.req.filter(o => o !== r); const m = payMul(); if (r.pay === 'mix') { gain('Cu', 20 * m); gain('C', 20 * m); } else if (r.pay === 'metal') { gain('Ti', 40 * m); gain('Al', 40 * m); } else S.bank = (S.bank || 0) + 45 * m; S.done++; cheer(3); const txt = REQS[r.k].t(r), left = 3 - S.done % 3; news(`Done: ${txt.toLowerCase()}. You get ${payText(r)} and a command point.${left < 3 ? ` ${left} more for a breakthrough.` : ''}`, 1, 'good'); fx.on('built'); if (left === 3) offerPerk(); }
     else if (S.day > r.end) { S.req = S.req.filter(o => o !== r); cheer(-4); news(`Too late: ${REQS[r.k].t(r).toLowerCase()}. People are disappointed.`); } }
   if (S.req.length < 2 && S.day >= S.nextReq) { newRequest(); S.nextReq = S.day + (S.law.radio ? 5 : 10); }
   if (S.bank && S.topic) { S.prog[S.topic] = (S.prog[S.topic] || 0) + S.bank; S.bank = 0; }
@@ -112,11 +123,11 @@ function offerPerk() { const l = Object.keys(PERKS).filter(k => !S.perks[k]).sor
 function stepCrew(d) {
   const teach = S.crew.some(c => c.tr.includes('teacher'));
   for (const c of S.crew) {
-    if (c.hurt) { c.hurt = Math.max(0, c.hurt - d * (S.cmd === 'adeyo' ? 2 : 1) * (S.tech.clinic ? 2 : 1)); if (!c.hurt) news(`${c.name} is back on their feet.`); }
-    if (c.post && fit(c)) learn(c, d * (teach && !c.tr.includes('teacher') ? 1.5 : 1) * .7);
+    if (c.hurt) { c.hurt = Math.max(0, c.hurt - d * (S.cmd === 'adeyo' ? 2 : 1) * ((S.tech.clinic ? 2 : 1) + mod('heal'))); if (!c.hurt) news(`${c.name} is back on their feet.`); }
+    if (c.post && fit(c)) learn(c, d * ((teach && !c.tr.includes('teacher') ? 1.5 : 1) + mod('learn')) * .7);
   }
 }
-function learn(c, v) { c.xp += v; if (c.rk < 3 && c.xp >= RANKXP[c.rk + 1]) { c.rk++; const o = Object.keys(TRAITS).filter(k => !c.tr.includes(k)).sort(() => Math.random() - .5).slice(0, 2); S.evq.push({ id: 'promo', who: c.id, o }); } }
+function learn(c, v) { c.xp += v; if (c.rk < 6 && c.xp >= RANKXP[c.rk + 1]) { c.rk++; if (c.rk > 3) return news(`${c.name} is now a ${RANK[c.rk].toLowerCase()}, with a skill point to spend.`, 1, 'good'); const o = Object.keys(TRAITS).filter(k => !c.tr.includes(k)).sort(() => Math.random() - .5).slice(0, 2); S.evq.push({ id: 'promo', who: c.id, o }); } }
 function harm(c, why, deadly) {
   if (!c) return ''; if ((c.hurt || deadly) && !c.tr.includes('tough')) { S.crew = S.crew.filter(o => o !== c); S.fallen.push({ name: c.name, rk: c.rk, day: Math.floor(S.day), why }); S.lost++; cheer(-12); fx.on('lose'); return `${c.name} was killed.`; }
   c.hurt = 22; return `${c.name} was badly hurt and needs three weeks to recover.`;
@@ -133,7 +144,7 @@ const SITES = {
 };
 function findSite(w) { if (S.sites[w] || Math.random() > .62) return ''; const used = Object.values(S.sites).concat(S.usedSites || []), l = Object.keys(SITES).filter(k => !used.includes(k) && (k !== 'relay' || S.war)); if (!l.length) return ''; const k = pick(l); S.sites[w] = k; return ` It also saw something it cannot explain: ${SITES[k].n}. You could send an officer to look.`; }
 const tripDays = (c, w) => Math.max(2, Math.round(trip('skiff', 'moon', w) * (c.tr.includes('swift') ? .5 : 1)));
-const tripOdds = (c, k) => clamp(.42 + (c.job === SITES[k].job ? .22 : 0) + c.rk * .1 + (c.tr.includes('lucky') ? .15 : 0), 0, .95);
+const tripOdds = (c, k) => clamp(.42 + (c.job === SITES[k].job ? .22 : 0) + Math.min(3, c.rk) * .1 + mod('odds') + (c.tr.includes('lucky') ? .15 : 0), 0, .95);
 function sendOfficer(c, w) { if (!S.sites[w] || !fit(c) || S.stock.H < fuel('moon', w)) return; S.stock.H -= fuel('moon', w); c.away = 1; const d = tripDays(c, w); S.trips.push({ who: c.id, w, k: S.sites[w], arr: S.day + d, back: 0, d, dep: S.day }); (S.usedSites = S.usedSites || []).push(S.sites[w]); delete S.sites[w]; }
 function stepTrips() {
   for (const t of [...S.trips]) { const c = S.crew.find(o => o.id === t.who); if (!c) { S.trips = S.trips.filter(o => o !== t); continue; }
@@ -173,11 +184,13 @@ function stepMystery() {
 const who = () => S.crew.find(c => c.id === S.ev.who) || { name: 'Nobody', tr: [], rk: 0 };
 const defineCard = (k, o) => { EVENTS[k] = { hide: 1 }; for (const f in o) Object.defineProperty(EVENTS[k], f, { get: o[f] }); };
 defineCard('perk', { t: () => 'A breakthrough', x: () => 'People have been working on their own ideas after hours. There is time to finish one of them.', c: () => S.ev.o.map(k => ({ l: PERKS[k].n, d: PERKS[k].d, go: () => { S.perks[k] = 1; fx.on('tech'); return ''; } })) });
-defineCard('promo', { t: () => `${who().name} is promoted`, x: () => `${fname(who())} is now a ${RANK[who().rk].toLowerCase()}, and does better work for it. What kind of officer will they become?`, c: () => S.ev.o.map(k => ({ l: TRAITS[k].n, d: TRAITS[k].d, go: () => { who().tr.push(k); return ''; } })) });
+defineCard('promo', { t: () => `${who().name} is promoted`, x: () => `${fname(who())} is now a ${RANK[who().rk].toLowerCase()}, does better work for it, and has a skill point to spend on their page. What kind of officer will they become?`, c: () => S.ev.o.map(k => ({ l: TRAITS[k].n, d: TRAITS[k].d, go: () => { who().tr.push(k); return ''; } })) });
 defineCard('site', { t: () => { const n = SITES[S.ev.k].n; return n[0].toUpperCase() + n.slice(1); }, x: () => `${fname(who())} has reached ${WORLDS[S.ev.w].n}. ${SITES[S.ev.k].x}`, c: () => { const s = SITES[S.ev.k]; return [
   { l: s.a, d: 'They could be hurt, or worse', odds: tripOdds(who(), S.ev.k), ok: () => { const t = s.go(); cheer(3); return t || s.ay; }, no: () => `${s.an} ${harm(who(), `Lost on ${WORLDS[S.ev.w].n}`, Math.random() < .3)}` }, { l: s.b, d: 'Safe', go: () => { s.bg(); return s.by; } }]; } });
 defineCard('myst', { t: () => MYST[S.myst.id].ch[S.ev.ch][0], x: () => S.ev.ch < 4 ? MYST[S.myst.id].ch[S.ev.ch][1] : MYST[S.myst.id].end(S.myst.kind)[0], c: () => { const M = MYST[S.myst.id], m = S.myst; if (S.ev.ch === 4) { const e = M.end(m.kind); return [{ l: 'Go on', d: e[2], go: () => { e[1](); m.ch = 5; m.log.push(e[0]); m.good = m.kind >= 3; fx.on('win'); return ''; } }]; }
   return M.ch[S.ev.ch].slice(2).map(([l, r, k, h]) => ({ l, d: h ? `-${h} hydrogen` : '', need: h ? () => short('H', h) : null, go: () => { if (h) gain('H', -h); m.kind += k; m.ch++; m.log.push(r); return r; } })); } });
+defineCard('skill', { t: () => `${TRACKS[S.ev.t].n}: you choose`, x: () => `${TRACKS[S.ev.t].at[S.ev.i].toLocaleString('en-GB')} ${TRACKS[S.ev.t].unit}. Your people have become good at this. Where do they go from here? You can only pick one.`, c: () => TRACKS[S.ev.t].steps[S.ev.i].map((o, n) => ({ l: o.n, d: `${o.d}. ${fxText(o.fx)}`, go: () => { S.prac[S.ev.t][S.ev.i] = n; dirty(); fx.on('tech'); return ''; } })) });
+defineCard('breach', { t: () => 'The core has slipped', x: () => 'Somewhere in the antimatter core, a magnet has blinked. You have about a minute, and everyone is looking at you.', c: () => [{ l: 'Throw it into space', d: 'Safe, but you lose a third of your power for some weeks', go: () => { S.sun = Math.min(.5, S.sun + .33); return 'There is a flash behind the mountains, and then every light in the base goes dim.'; } }, { l: 'Hold it', d: 'If it fails, people die', odds: S.tech.calm ? .85 : .6, ok: () => { cheer(6); return 'Four engineers, two torches and a broom. It holds.'; }, no: () => { S.hull -= 28; const n = Math.min(12, Math.round(S.pop * .05)); S.pop -= n; S.lost += n; cheer(-8); return `It does not hold. ${n} people are gone, and so is a wall.`; } }] });
 defineCard('revolt', { t: () => 'The crowd outside your door', x: () => 'They are not shouting, which is worse. “You have thirty days,” says somebody at the front. “Give us a reason to stay, or we will choose someone else.”', c: () => [{ l: 'Promise them better', d: 'Get morale above 25 within 30 days, or lose command', go: () => { S.low = S.day + 30; cheer(10); return 'They go home. They will be counting the days.'; } }, { l: 'Open the stores', d: 'Lose a third of your minerals, and gain a lot of goodwill', go: () => { for (const e in S.stock) S.stock[e] *= .67; cheer(26); return 'Nobody says thank you, but the corridor empties.'; } }] });
 
 function stepPeople(d) {
@@ -188,6 +201,6 @@ function stepPeople(d) {
   else if (!S.low && S.hope < 8 && S.day > (S.calmed || 0)) { S.calmed = S.day + 45; S.evq.push({ id: 'revolt' }); }
 }
 // Medals, earned once per game and kept between games.
-const MEDALS = { colony: ['Founded a colony', 1], myst: ['Got to the bottom of the mystery', 1], kind: ['Found its best ending', 1], mars: ['Took Mars', 2], rain: ['Cleared Earth’s sky', 2], home: ['Brought them home', 3], trees: ['Mastered three technology trees', 2], sage: ['Mastered all five', 3], all: ['Never lost an officer', 1] };
-const medals = () => ({ colony: S.founded > 0, myst: S.myst.ch >= 5, kind: !!S.myst.good, mars: S.mars === 'ours', rain: S.green >= 1, home: !!(S.over && S.over.win), trees: Object.keys(TREES).filter(mastered).length >= 3, sage: Object.keys(TREES).every(mastered), all: !!(S.over && S.over.win && !S.fallen.length) });
+const MEDALS = { colony: ['Founded a colony', 1], myst: ['Got to the bottom of the mystery', 1], kind: ['Found its best ending', 1], mars: ['Ended the war with Mars', 2], rain: ['Cleared Earth’s sky', 2], home: ['Reached an ending', 3], far: ['Left for the stars', 2], moon: ['Made the Moon a home', 2], trees: ['Mastered a technology tree', 2], sage: ['Mastered two', 3], all: ['Never lost an officer', 1] };
+const medals = () => ({ colony: S.founded > 0, myst: S.myst.ch >= 5, kind: !!S.myst.good, mars: won(), rain: S.green >= 1, home: !!(S.over && S.over.win), far: !!(S.over && S.over.end === 'stars'), moon: !!(S.over && S.over.end === 'home'), trees: LAB.some(mastered), sage: LAB.filter(mastered).length >= 2, all: !!(S.over && S.over.win && !S.fallen.length) });
 const medalSum = () => { const m = medals(); return Math.round(Object.keys(MEDALS).reduce((a, k) => a + (m[k] ? MEDALS[k][1] : 0), 0) * LEVELS[S.lv].medal); };

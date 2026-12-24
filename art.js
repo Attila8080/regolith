@@ -149,13 +149,13 @@ function face(c, s, o) {
 let R = null;
 function raidStart() {
   const r = S.raid, mars = r.at === 'mars', s = mars ? S.ships.find(o => o.id === r.ship) : null; backs = {};
-  R = { mars, n: r.n, left: r.n, out: 0, foes: [], fx: [], killed: 0, through: 0, lives: mars ? s.wing : 99, heat: 0, jam: 0, t: 0, next: .8, shake: 0, big: r.big, pace: Math.min(2.3, 1.3 + S.raids * .11), gun: 0, las: 2, wing: 1.5, gunN: mars ? 0 : S.arms.gun * guardRatio() * work('guard') * (S.tech.plasma ? 1.4 : 1) * (S.tech.radar ? 1.1 : 1), hot: S.tech.plasma, wall: mars ? 0 : S.arms.shield, lasN: mars ? 0 : S.arms.laser * guardRatio() * work('guard'), wingN: mars ? s.wing : S.arms.fighter, end: 0 };
+  R = { mars, n: r.n, left: r.n, out: 0, foes: [], fx: [], killed: 0, through: 0, lives: mars ? s.wing : 99, heat: 0, jam: 0, t: 0, next: .8, shake: 0, big: r.big, pace: Math.min(2.3, 1.3 + S.raids * .11), gun: 0, las: 2, wing: 1.5, gunN: mars ? 0 : S.arms.gun * guardRatio() * work('guard') * (S.tech.plasma ? 1.4 : 1) * (S.tech.radar ? 1.1 : 1), hot: S.tech.plasma, wall: mars ? 0 : wallOf(), lasN: mars ? 0 : S.arms.laser * guardRatio() * work('guard'), wingN: (mars ? s.wing : S.arms.fighter) * (have('hangar') ? 1.6 : 1), end: 0 };
 }
 const proj = f => { const k = 1 / (f.z * 5 + .22), sx = Math.sin(R.t * f.w + f.p) * .16 * f.z; const o = .62 + .4 * (1 - f.z); return { x: W / 2 + (f.x + sx) * W * .5 * o, y: H * .46 + (f.y + Math.cos(R.t * f.w * .7 + f.p) * .06) * H * .42 * o + (1 - f.z) * H * .1, s: k * 13 * U * (f.big ? 1.7 : 1) }; };
 function boom(x, y, s) { R.fx.push({ k: 'boom', x, y, s, t: 0, l: .55, p: Array.from({ length: 11 }, () => [rnd(6.28), rnd(.4, 1.3)]) }); }
 function hitFoe(f, v) { f.hp -= v; const p = proj(f); if (f.hp <= 0) { R.foes = R.foes.filter(o => o !== f); R.killed++; boom(p.x, p.y, p.s); fx.on('boom'); } else { R.fx.push({ k: 'spark', x: p.x, y: p.y, s: p.s * .6, t: 0, l: .2 }); fx.on('ping'); } }
 function raidShoot(x, y) {
-  if (!R || R.end || R.jam) return; R.heat += (S.perks.twin ? 6 : 9) * (R.hot ? .7 : 1); if (R.heat >= 100) { R.jam = 1; fx.on('jam'); } fx.on('shot');
+  if (!R || R.end || R.jam) return; R.heat += (S.perks.twin ? 6 : 9) * (R.hot ? .7 : 1) * (1 - mod('heat')); if (R.heat >= 100) { R.jam = 1; fx.on('jam'); } fx.on('shot');
   let b = null, bd = 1e9; for (const f of R.foes) { const p = proj(f), d = Math.hypot(p.x - x, p.y - y); if (d < Math.max(30, p.s * 1.5) && d < bd) { bd = d; b = f; } }
   const p = b ? proj(b) : { x, y }; for (const sx of [.16, .84]) R.fx.push({ k: 'shot', x0: W * sx, y0: H * .93, x: p.x, y: p.y, t: 0, l: .12 }); if (b) hitFoe(b, S.perks.twin ? 2 : 1);
 }
@@ -164,11 +164,11 @@ function raidStep(d) {
   R.fx.forEach(e => e.t += d); R.fx = R.fx.filter(e => e.t < e.l);
   if (R.end) { R.end -= d; if (R.end <= 0) { const { killed, through, mars, lives } = R; R = null; backs = {}; endRaid(killed, mars ? (lives > 0 ? 0 : 1) : through); after(); } return; }
   R.next -= d; if (R.out < R.n && R.next <= 0) { const big = R.out >= R.n - R.big; R.out++; R.next = rnd(.4, 1.4) / R.pace * Math.max(.6, 1.2 - R.n * .02); R.foes.push({ x: rnd(-.8, .8), y: rnd(-.75, .15), z: 1, hp: big ? 4 : Math.random() < Math.min(.6, S.raids * .09) ? 2 : 1, big, v: (big ? .085 : rnd(.115, .17)) * R.pace, w: rnd(.8, 1.9), p: rnd(6) }); }
-  for (const f of [...R.foes]) { f.z -= f.v * d; if (f.z <= 0) { R.foes = R.foes.filter(o => o !== f); R.through++; const held = R.wall && R.through <= 5; R.shake = held ? .3 : 1; if (held) R.flash = 1; if (R.mars) R.lives -= f.big ? 2 : 1; fx.on('hit'); } }
+  for (const f of [...R.foes]) { f.z -= f.v * d; if (f.z <= 0) { R.foes = R.foes.filter(o => o !== f); R.through++; const held = R.wall && R.through <= R.wall; R.shake = held ? .3 : 1; if (held) R.flash = 1; if (R.mars) R.lives -= f.big ? 2 : 1; fx.on('hit'); } }
   const near = R.foes.filter(f => f.z < .8).sort((a, b) => a.z - b.z);
   R.gun -= d * R.gunN; if (R.gun <= 0 && near[0]) { R.gun = 7; const p = proj(near[0]); R.fx.push({ k: 'auto', x0: rnd(W), y0: H * .8, x: p.x, y: p.y, t: 0, l: .16 }); hitFoe(near[0], 1); }
   R.las -= d * R.lasN; const z = R.foes.find(f => f.big && f.z < .9) || near[0]; if (R.las <= 0 && z) { R.las = 4.5; const p = proj(z); R.fx.push({ k: 'laser', x0: W * .8, y0: 0, x: p.x, y: p.y, t: 0, l: .35 }); hitFoe(z, 4); }
-  R.wing -= d * Math.min(12, R.wingN); const y = pick(near); if (R.wing <= 0 && y) { R.wing = R.mars ? 20 : 15; const p = proj(y), l = Math.random() < .5; R.fx.push({ k: 'wing', x0: l ? -30 : W + 30, y0: H * rnd(.3, .7), x: p.x, y: p.y, t: 0, l: .5 }); hitFoe(y, 1); }
+  R.wing -= d * Math.min(20, R.wingN); const y = pick(near); if (R.wing <= 0 && y) { R.wing = R.mars ? 20 : 15; const p = proj(y), l = Math.random() < .5; R.fx.push({ k: 'wing', x0: l ? -30 : W + 30, y0: H * rnd(.3, .7), x: p.x, y: p.y, t: 0, l: .5 }); hitFoe(y, 1); }
   if ((R.out >= R.n && !R.foes.length) || (R.mars && R.lives <= 0)) R.end = 1.3;
 }
 function raider(c, x, y, s, big, a) {
@@ -192,12 +192,12 @@ function drawRaid() {
     else if (e.k === 'wing') { const x = lerp(e.x0, e.x + (e.x - e.x0) * .8, k), y = lerp(e.y0, e.y, k); g.save(); g.translate(x, y); g.rotate(e.x > e.x0 ? 1.4 : -1.4); ship(g, 'fighter', 0, 0, 1.2 * U); g.restore(); }
     else if (e.k === 'spark') disc(g, e.x, e.y, e.s * (1 - k), '#fff0c4');
     else { g.globalAlpha = 1 - k; disc(g, e.x, e.y, e.s * (1 + k * 2.2), '#ff9a4a'); disc(g, e.x, e.y, e.s * (.8 + k), '#fff0c4'); for (const [a, v] of e.p) { const d = e.s * v * k * 5; g.fillStyle = '#f08a55'; g.fillRect(e.x + Math.cos(a) * d - 2, e.y + Math.sin(a) * d - 2, 4, 4); } g.globalAlpha = 1; } }
-  if (R.wall && !R.mars) { R.flash = Math.max(0, (R.flash || 0) - .03); shell(g, W / 2, H * .87, Math.min(W * .47, H * .4), R.through >= 5 ? .18 : .5 + R.flash * 1.5); }
+  if (R.wall && !R.mars) { R.flash = Math.max(0, (R.flash || 0) - .03); shell(g, W / 2, H * .87, Math.min(W * .47, H * .4), R.through >= R.wall ? .18 : .5 + R.flash * 1.5); }
   // the player's two guns
   for (const sx of [.16, .84]) { const x = W * sx, y = H * .985, rec = R.fx.some(e => e.k === 'shot') ? 5 : 0; g.save(); g.translate(x, y + rec); g.rotate((.5 - sx) * .7); rr(g, -7 * U, -44 * U, 14 * U, 48 * U, 3 * U, grad(g, -7 * U, 0, 7 * U, 0, '#e6ddcb', '#6d625a')); g.fillStyle = R.jam ? '#ffcf5a' : '#d2401f'; g.fillRect(-7 * U, -44 * U, 14 * U, 6 * U); g.restore(); disc(g, x, y + 10 * U, 24 * U, '#4b423f'); }
   g.restore();
   // readouts
-  const y = 12; rr(g, 10, y, W - 20, 34, 4, 'rgba(34,29,28,.88)'); g.font = '600 16px "Saira Condensed",sans-serif'; g.textBaseline = 'middle'; g.fillStyle = '#f0e8d8'; g.textAlign = 'left'; g.fillText(`${R.n - R.killed - (R.mars ? 0 : R.through)} left`, 20, y + 18); g.textAlign = 'right'; g.fillText(R.mars ? `Interceptors ${Math.max(0, R.lives)}` : R.wall && R.through < 5 ? `Shield ${5 - R.through}` : `Got through ${R.through}`, W - 20, y + 18);
+  const y = 12; rr(g, 10, y, W - 20, 34, 4, 'rgba(34,29,28,.88)'); g.font = '600 16px "Saira Condensed",sans-serif'; g.textBaseline = 'middle'; g.fillStyle = '#f0e8d8'; g.textAlign = 'left'; g.fillText(`${R.n - R.killed - (R.mars ? 0 : R.through)} left`, 20, y + 18); g.textAlign = 'right'; g.fillText(R.mars ? `Interceptors ${Math.max(0, R.lives)}` : R.wall && R.through < R.wall ? `Shield ${Math.round(R.wall - R.through)}` : `Got through ${R.through}`, W - 20, y + 18);
   const bw = W - 230; g.fillStyle = '#55493f'; g.fillRect(100, y + 13, bw, 9); g.fillStyle = R.jam ? '#ffcf5a' : '#d2401f'; g.fillRect(100, y + 13, bw * Math.min(1, R.heat / 100), 9);
   if (R.jam) tag('Guns overheated', W / 2, H * .84, 1); else if (R.t < 4) tag('Tap the raiders to shoot', W / 2, H * .72, 1); else if (R.end) tag(R.mars && R.lives <= 0 ? 'Fall back' : 'All clear', W / 2, H * .45, 1);
 }

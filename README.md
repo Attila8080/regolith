@@ -4,7 +4,8 @@ A strategy game about the last moonbase, in the spirit of Millennium 2.2 on the 
 
 It is a plain web page with nothing to build. Open `index.html` through any web server, or turn on GitHub Pages for the main branch.
 
-- `rules.js`: the game itself, with no drawing in it. Technologies and their trees are in `TREES` and `TOPICS`.
+- `rules.js`: the game itself, with no drawing in it. Power, ships, raids and the clock.
+- `trees.js`: all five kinds of tree. Research and story are in `TOPICS`, practice in `TRACKS`, command points in `BRANCH`, officer skills in `SKILLS`. Every bonus is a number in `STATS`.
 - `events.js`, `people.js`: event cards, officers, morale, decrees, requests and mysteries.
 - `art.js`, `base.js`: everything drawn. `KIT` in `base.js` has one picture for each technology.
 - `ui.js`, `style.css`: panels, touch controls, sound and saving. Saves stay in the player's browser.

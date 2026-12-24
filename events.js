@@ -10,7 +10,7 @@ const EVENTS = {
   flare: { t: 'The Sun is angry', x: 'A solar storm will arrive in two hours. The arrays can be folded away, or left out to drink it in.',
     c: [{ l: 'Fold the arrays', d: 'Lose a little power for a while', go: () => { S.sun = Math.min(.5, S.sun + .08); return 'A dim, careful week. Nothing breaks.'; } },
         { l: 'Leave them out', odds: .5, ok: () => { for (const e of ['Fe', 'Al', 'Ti', 'Si']) gain(e, 25); return 'Double power for two days. The mine runs flat out.'; }, no: () => { S.sun = Math.min(.5, S.sun + .3); return 'One array burns through. It will take weeks to mend.'; } }] },
-  defector: { t: 'A Martian asks for tea', when: () => S.war && S.mars !== 'ours', x: 'A lone Martian ship lands with its guns taped over. The pilot is grey-skinned, very tall, and tired of the war.',
+  defector: { t: 'A Martian asks for tea', when: () => S.war && !won(), x: 'A lone Martian ship lands with its guns taped over. The pilot is grey-skinned, very tall, and tired of the war.',
     c: [{ l: 'Take them in', odds: .7, ok: () => { S.marsF = Math.max(12, S.marsF - 5); return 'They draw you a map of the Martian defences from memory. An attack on Mars would face 5 fewer ships.'; }, no: () => { S.hull -= 12; return 'It was a scout. By morning they are gone, and so is a piece of the main dome.'; } },
         { l: 'Keep the ship, send the pilot home', d: '+1 interceptor', go: () => { S.arms.fighter++; return 'They nod, as if they had expected it.'; } }] },
   baby: { t: 'The first one born here', x: 'A child has been born on the Moon, the first since the impact. Everyone wants to know what you will do.',
