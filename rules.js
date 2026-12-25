@@ -301,13 +301,14 @@ function stepEarth(d) {
   if (was < 1 && S.green >= 1) news('The air on Earth is safe to breathe. Build an ark and take your people home.', 1, 'good');
 }
 
+const low1 = s => s[0].toLowerCase() + s.slice(1);
 // What to do next, in one line.
 function goal() {
   const t = S.tech, sh = k => S.ships.filter(s => s.t === k), idle = S.ships.find(s => s.at === 'moon' && !s.to && !s.run && !(s.t === 'carrier' && won()) && !(s.t === 'ark' && S.green < 1));
-  if (!S.topic && Object.keys(TOPICS).some(canStudy)) { const f = S.plan.flatMap(k => TOPICS[k].req || []).find(r => r.startsWith('any:') && !taken(r.slice(4)) && forkOf(r.slice(4)).some(canStudy)); return [f ? `Your plan is waiting for a choice: ${FORKS[f.slice(4)].toLowerCase()}.` : 'The lab is idle. Choose a technology to work on.', 'lab']; }
+  if (!S.topic && Object.keys(TOPICS).some(canStudy)) { const f = S.plan.flatMap(k => TOPICS[k].req || []).find(r => r.startsWith('any:') && !taken(r.slice(4)) && forkOf(r.slice(4)).some(canStudy)); return [f ? `Your plan is waiting for a choice: ${low1(FORKS[f.slice(4)])}.` : 'The lab is idle. Choose a technology to work on.', 'lab']; }
   if (alive().some(k => S.col[k].sick) && !t.vaccine && S.topic !== 'vaccine') return ['A colony is sick. Research the vaccine.', 'lab'];
   if (idle && !(idle.t === 'carrier' && S.arms.fighter < 6)) return [`Your ${ITEMS[idle.t].n.toLowerCase()} is waiting for orders.`, 'fleet'];
-  const act = inTree('story').find(k => TOPICS[k].act && !topicBlock(k)); if (act) return [TOPICS[act].end ? `Everything is ready: ${TOPICS[act].n.toLowerCase()}.` : `Time to decide: ${FORKS[TOPICS[act].fork].toLowerCase()}.`, 'story'];
+  const act = inTree('story').find(k => TOPICS[k].act && !topicBlock(k)); if (act) return [TOPICS[act].end ? `Everything is ready: ${TOPICS[act].n.toLowerCase()}.` : `Time to decide: ${low1(FORKS[TOPICS[act].fork])}.`, 'story'];
   for (const k of ['starship', 'sky', 'mines']) if (t[k] && !count(k)) return [`Gather the minerals and build ${ITEMS[k].n.replace(/^The/, 'the').replace(/^A /, 'a ')}.`, 'build'];
   const way = { conquer: 'carrier', peace: 'envoy', sealoff: 'mines', heal: 'terra', stars: 'starship', stay: 'sky' }, aim = [S.pick.end, won() ? 0 : S.pick.mars].map(k => way[k]).find(k => k && !t[k] && S.topic !== k && !S.plan.includes(k)); if (aim) return [`Plan the research for ${TOPICS[aim].n.replace(/^(The|A) /, m => m.toLowerCase()).replace(/^[A-Z]/, m => m.toLowerCase())}.`, 'story'];
   if (points() >= 4) return [`You have ${points()} command points to spend.`, 'command'];

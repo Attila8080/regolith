@@ -11,18 +11,20 @@
   <header>
     <div class="top"><div class="when"><b id="date">Day 1</b><span id="status"></span></div>
       <div id="clock" role="group" aria-label="Clock"><button data-a="speed:0" aria-label="Pause"><i class="pa"></i></button><button data-a="speed:1" aria-label="Normal time"><i class="pl"></i></button><button data-a="speed:2" aria-label="Fast"><i class="pl"></i><i class="pl"></i></button><button data-a="speed:3" aria-label="Fastest"><i class="pl"></i><i class="pl"></i><i class="pl"></i></button></div></div>
+    <button id="far" data-a="open:status"></button>
     <button id="stock" data-a="open:stock" aria-label="Stockpile"></button>
   </header>
   <main>
     <div id="view"><canvas id="stage" aria-label="Moonbase. Drag to look along it."></canvas>
       <div id="req"></div>
       <button id="panl" class="pan" data-a="pan:-1" hidden></button><button id="panr" class="pan" data-a="pan:1" hidden></button>
-      <button id="goal" data-a="goal"></button>
+      
       <div id="zoom" hidden><button data-a="zoom:0">Inner planets</button><button data-a="zoom:1">Outer planets</button></div></div>
+    <button id="goal" data-a="goal"></button><div id="need" hidden></div>
     <section id="sheet" hidden><div class="head"><h2 id="st"></h2><button data-a="close" id="x" aria-label="Close">Close</button></div><div id="body"></div></section>
   </main>
   <nav id="nav"></nav>
   <div id="card" hidden><div class="in" id="cardin" role="dialog" aria-modal="true"></div></div>
 </div>
-<script src="rules.js"></script><script src="trees.js"></script><script src="events.js"></script><script src="people.js"></script><script src="art.js"></script><script src="base.js"></script><script src="ui.js"></script>
+<script src="rules.js"></script><script src="trees.js"></script><script src="events.js"></script><script src="people.js"></script><script src="needs.js"></script><script src="light.js"></script><script src="art.js"></script><script src="base.js"></script><script src="ui.js"></script>
 </body></html>
